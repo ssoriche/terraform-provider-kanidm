@@ -15,7 +15,7 @@ The official Terraform provider for [Kanidm](https://kanidm.com), enabling Infra
 ## Requirements
 
 - [Terraform](https://www.terraform.io/downloads.html) >= 1.0
-- [Go](https://golang.org/doc/install) >= 1.24 (for development)
+- [Go](https://golang.org/doc/install) >= 1.26 (for development)
 - [Kanidm](https://kanidm.com) >= 1.8.5
 
 ## Installation
@@ -229,7 +229,7 @@ This provider is built using:
 
 - [Terraform Plugin Framework](https://github.com/hashicorp/terraform-plugin-framework) - Modern provider SDK
 - [Kanidm REST API](https://kanidm.github.io/kanidm/stable/) - Identity management backend
-- Go 1.24 - Implementation language
+- Go 1.26 - Implementation language
 
 ### Project Structure
 

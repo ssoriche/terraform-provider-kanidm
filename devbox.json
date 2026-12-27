@@ -1,6 +1,6 @@
 {
   "packages": [
-    "go_1_24@latest",
+    "go_1_26@latest",
     "golangci-lint@latest",
     "terraform@latest",
     "goreleaser@latest",
