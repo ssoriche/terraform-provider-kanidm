@@ -3,7 +3,9 @@ package provider
 import (
 	"context"
 	"errors"
+	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -17,6 +19,7 @@ import (
 var (
 	_ resource.Resource                = (*serviceAccountResource)(nil)
 	_ resource.ResourceWithImportState = (*serviceAccountResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*serviceAccountResource)(nil)
 )
 
 func NewServiceAccountResource() resource.Resource {
@@ -80,11 +83,15 @@ Store it securely immediately after creation.`,
 					"Store this token securely as it cannot be retrieved later.",
 				Computed:  true,
 				Sensitive: true,
+				PlanModifiers: []planmodifier.String{
+					// Updates never rotate the token, so do not plan it as unknown.
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"entry_managed_by": schema.SetAttribute{
 				MarkdownDescription: "Set of account or group IDs that can manage this service account. " +
 					"This allows delegated administration, including API token generation. " +
-					"**Required by Kanidm.** Use fully-qualified names (e.g., `terraform-admin@idm.s8i.ca`).",
+					"**Required by Kanidm.** Use fully-qualified names (e.g., `terraform-admin@idm.s8i.ca`) or UUIDs.",
 				Required:    true,
 				ElementType: types.StringType,
 			},
@@ -107,6 +114,88 @@ func (r *serviceAccountResource) Configure(_ context.Context, req resource.Confi
 	}
 
 	r.client = c
+}
+
+// ModifyPlan suppresses entry_managed_by differences that are only a matter of
+// notation. Kanidm before 1.12 returns the manager as an SPN and later versions
+// return its UUID, so state and configuration can name the same entry
+// differently.
+func (r *serviceAccountResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// Nothing to compare on create or destroy, or before the provider is configured.
+	if r.client == nil || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+
+	managedBy := path.Root("entry_managed_by")
+
+	var planned, current types.Set
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, managedBy, &planned)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, managedBy, &current)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if planned.Equal(current) || current.IsNull() || !isFullyKnown(planned) {
+		return
+	}
+
+	var plannedIDs, currentIDs []string
+	resp.Diagnostics.Append(planned.ElementsAs(ctx, &plannedIDs, false)...)
+	resp.Diagnostics.Append(current.ElementsAs(ctx, &currentIDs, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	same, err := r.sameEntries(ctx, plannedIDs, currentIDs)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(
+			managedBy,
+			"Error Resolving entry_managed_by",
+			"Could not look up the entries that manage this service account: "+err.Error(),
+		)
+		return
+	}
+
+	if same {
+		// Terraform accepts the prior value in place of the configured one when
+		// a provider considers the two equivalent.
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, managedBy, current)...)
+	}
+}
+
+// isFullyKnown reports whether a set and all of its elements are known.
+func isFullyKnown(set types.Set) bool {
+	return !set.IsNull() && !set.IsUnknown() &&
+		!slices.ContainsFunc(set.Elements(), func(v attr.Value) bool { return v.IsUnknown() })
+}
+
+// sameEntries reports whether two lists of identifiers name the same Kanidm
+// entries. Identifiers that cannot be resolved are treated as different.
+func (r *serviceAccountResource) sameEntries(ctx context.Context, planned, current []string) (bool, error) {
+	if len(planned) != len(current) {
+		return false, nil
+	}
+
+	remaining := slices.Clone(current)
+	for _, id := range planned {
+		i := slices.Index(remaining, id)
+		if i < 0 {
+			ref, err := r.client.ResolveReference(ctx, id)
+			if errors.Is(err, client.ErrNotFound) || errors.Is(err, client.ErrForbidden) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			i = slices.IndexFunc(remaining, ref.Matches)
+		}
+		if i < 0 {
+			return false, nil
+		}
+		remaining = slices.Delete(remaining, i, i+1)
+	}
+
+	return true, nil
 }
 
 func (r *serviceAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

@@ -2,6 +2,24 @@
 
 This document tracks bugs discovered during initial testing and their resolutions.
 
+## Service Account entry_managed_by Drift on Kanidm 1.12
+
+**Issue**: After upgrading to Kanidm 1.12, every plan updated every service account, changing `entry_managed_by` from a UUID to the configured name and marking `api_token` as changing.
+
+**Root Cause**: Kanidm 1.12.0 (kanidm/kanidm#4438) returns single-value references such as `entry_managed_by` as a UUID instead of an SPN. Multi-value references such as group `member` are still returned as SPNs. Separately, `api_token` had no plan modifier, so any update planned it as unknown.
+
+**Impact**:
+- Permanent drift: applying did not clear it
+- Anything derived from `api_token` also showed as changing, although the token was never rotated
+
+**Resolution**:
+- `ModifyPlan` looks up the configured manager and drops the difference when state names the same entry as a UUID, SPN or short name
+- `api_token` uses `UseStateForUnknown`
+
+**Test Case**: `TestServiceAccountPlan` in `internal/provider/service_account_resource_test.go`.
+
+---
+
 ## OAuth2 Client Secret Retrieval
 
 **Issue**: OAuth2 client creation returned `null` for `client_secret` instead of the actual secret.
