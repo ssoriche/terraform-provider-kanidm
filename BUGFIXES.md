@@ -2,6 +2,24 @@
 
 This document tracks bugs discovered during initial testing and their resolutions.
 
+## Entries Deleted Outside Terraform Not Detected
+
+**Issue**: Deleting a group, person or service account directly in Kanidm left it in Terraform state with a blank ID. A deleted OAuth2 client made every refresh fail with "Invalid Client Type".
+
+**Root Cause**: Kanidm answers a GET that matches nothing with `200` and a `null` body, not `404`. The client decoded `null` into an entry with no attributes and treated it as found.
+
+**Impact**:
+- Deleted resources were planned for replacement, starting with a delete request for a blank ID, instead of being created
+- A deleted OAuth2 client blocked all plans until it was removed from state by hand
+
+**Resolution**: All entry lookups go through `getEntry()`, which returns `ErrNotFound` for a `null` body, so the existing not-found handling in each resource's `Read()` applies.
+
+**Note**: Kanidm also returns `null` for entries the token is not allowed to see. If a token loses read access, plans will propose creating resources that still exist.
+
+**Test Case**: `TestReadMissingEntry` in `internal/provider/missing_entry_test.go`.
+
+---
+
 ## Service Account entry_managed_by Drift on Kanidm 1.12
 
 **Issue**: After upgrading to Kanidm 1.12, every plan updated every service account, changing `entry_managed_by` from a UUID to the configured name and marking `api_token` as changing.

@@ -38,14 +38,9 @@ func (c *Client) CreateGroup(ctx context.Context, name, description string) (*Gr
 
 // GetGroup retrieves a group by ID
 func (c *Client) GetGroup(ctx context.Context, id string) (*Group, error) {
-	resp, err := c.doRequest(ctx, "GET", "/v1/group/"+id, nil)
+	entry, err := c.getEntry(ctx, "/v1/group/"+id)
 	if err != nil {
 		return nil, fmt.Errorf("get group: %w", err)
-	}
-
-	var entry Entry
-	if err := decodeResponse(resp, &entry); err != nil {
-		return nil, err
 	}
 
 	// Ensure members is never nil
