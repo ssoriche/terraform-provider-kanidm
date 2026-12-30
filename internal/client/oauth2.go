@@ -78,14 +78,9 @@ func (c *Client) CreateOAuth2PublicClient(ctx context.Context, name, displayName
 
 // GetOAuth2Client retrieves an OAuth2 client by name
 func (c *Client) GetOAuth2Client(ctx context.Context, name string) (*OAuth2Client, error) {
-	resp, err := c.doRequest(ctx, "GET", "/v1/oauth2/"+name, nil)
+	entry, err := c.getEntry(ctx, "/v1/oauth2/"+name)
 	if err != nil {
 		return nil, fmt.Errorf("get oauth2 client: %w", err)
-	}
-
-	var entry Entry
-	if err := decodeResponse(resp, &entry); err != nil {
-		return nil, err
 	}
 
 	// Determine if public based on oauth2_rs_basic_secret attribute presence

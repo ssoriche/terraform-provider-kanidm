@@ -130,6 +130,26 @@ func decodeResponse(resp *http.Response, target any) error {
 	return nil
 }
 
+// getEntry fetches the entry at path. Kanidm answers a lookup that matches
+// nothing, or nothing the caller may see, with 200 and a null body rather than
+// 404, so both are reported as ErrNotFound.
+func (c *Client) getEntry(ctx context.Context, path string) (*Entry, error) {
+	resp, err := c.doRequest(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var entry *Entry
+	if err := decodeResponse(resp, &entry); err != nil {
+		return nil, err
+	}
+	if entry == nil {
+		return nil, ErrNotFound
+	}
+
+	return entry, nil
+}
+
 // Entry represents a Kanidm resource with attributes
 type Entry struct {
 	Attrs map[string]any `json:"attrs"`

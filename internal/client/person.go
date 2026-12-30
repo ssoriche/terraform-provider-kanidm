@@ -34,14 +34,9 @@ func (c *Client) CreatePerson(ctx context.Context, name, displayName string) (*P
 
 // GetPerson retrieves a person account by ID
 func (c *Client) GetPerson(ctx context.Context, id string) (*Person, error) {
-	resp, err := c.doRequest(ctx, "GET", "/v1/person/"+id, nil)
+	entry, err := c.getEntry(ctx, "/v1/person/"+id)
 	if err != nil {
 		return nil, fmt.Errorf("get person: %w", err)
-	}
-
-	var entry Entry
-	if err := decodeResponse(resp, &entry); err != nil {
-		return nil, err
 	}
 
 	return &Person{

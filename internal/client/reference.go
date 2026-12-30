@@ -30,7 +30,7 @@ func (r *Reference) Matches(identifier string) bool {
 // person that is visible to the caller matches.
 func (c *Client) ResolveReference(ctx context.Context, identifier string) (*Reference, error) {
 	for _, kind := range []string{"group", "service_account", "person"} {
-		resp, err := c.doRequest(ctx, "GET", "/v1/"+kind+"/"+url.PathEscape(identifier), nil)
+		entry, err := c.getEntry(ctx, "/v1/"+kind+"/"+url.PathEscape(identifier))
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -38,19 +38,11 @@ func (c *Client) ResolveReference(ctx context.Context, identifier string) (*Refe
 			return nil, err
 		}
 
-		var entry Entry
-		if err := decodeResponse(resp, &entry); err != nil {
-			return nil, err
-		}
-
-		// Kanidm answers a lookup that matches nothing with 200 and a null body.
-		if uuid := entry.GetString("uuid"); uuid != "" {
-			return &Reference{
-				UUID: uuid,
-				SPN:  entry.GetString("spn"),
-				Name: entry.GetString("name"),
-			}, nil
-		}
+		return &Reference{
+			UUID: entry.GetString("uuid"),
+			SPN:  entry.GetString("spn"),
+			Name: entry.GetString("name"),
+		}, nil
 	}
 
 	return nil, ErrNotFound
